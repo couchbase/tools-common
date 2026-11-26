@@ -4,6 +4,7 @@
 
 - Add `batcher`, which groups the items of concurrent calls sharing a key into batches, running one batch per key at a
   time.
+- Add `loader`, which caches the value for each key, sharing one load between the concurrent callers for a key.
 
 ## v2.0.3
 
