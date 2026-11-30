@@ -4,11 +4,24 @@ package loader
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/sync/singleflight"
 )
+
+// Loader caches the value for each key.
+//
+// Deprecated: Use Values.
+type Loader[K comparable, V any] = Values[K, V]
+
+// New returns a loader which caches up to size values for ttl, loading them with fn bounded by timeout.
+//
+// Deprecated: Use NewValues.
+func New[K comparable, V any](size int, ttl, timeout time.Duration, fn Func[K, V]) (*Loader[K, V], error) {
+	return NewValues(size, ttl, timeout, fn)
+}
 
 // Func loads the value for a key.
 type Func[K comparable, V any] func(ctx context.Context, key K) (V, error)
@@ -17,11 +30,11 @@ type Func[K comparable, V any] func(ctx context.Context, key K) (V, error)
 // knows exists. A rejected value is loaded again.
 type AcceptFunc[V any] func(value V) bool
 
-// Loader caches the value for each key, sharing one load between the concurrent callers for a key, so a burst of calls
+// Values caches the value for each key, sharing one load between the concurrent callers for a key, so a burst of calls
 // costs one load rather than one each. A failed load is not cached.
 //
 // NOTE: The cached value is shared between callers, so must be treated as read-only.
-type Loader[K comparable, V any] struct {
+type Values[K comparable, V any] struct {
 	// ttl is how long a value is cached, from the start of its load.
 	ttl time.Duration
 
@@ -36,19 +49,24 @@ type Loader[K comparable, V any] struct {
 
 	// group shares the load in flight for each key.
 	group singleflight.Group
+
+	// mu guards caching a loaded value against a concurrent delete.
+	mu sync.Mutex
+
+	// deletes counts the deletes, so a load which started before one doesn't cache its value.
+	deletes uint64
 }
 
-// New returns a loader which caches up to size values for ttl, loading them with fn bounded by timeout.
+// NewValues returns a Values which caches up to size values for ttl, loading them with fn bounded by timeout.
 //
-// NOTE: fn runs on a goroutine of the loader's own, so a panic in it crashes the process; recover inside it if that
-// matters.
-func New[K comparable, V any](size int, ttl, timeout time.Duration, fn Func[K, V]) (*Loader[K, V], error) {
+// NOTE: fn runs on a goroutine of its own, so a panic in it crashes the process; recover inside it if that matters.
+func NewValues[K comparable, V any](size int, ttl, timeout time.Duration, fn Func[K, V]) (*Values[K, V], error) {
 	cache, err := lru.New[K, entry[V]](size)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create cache: %w", err)
 	}
 
-	l := Loader[K, V]{
+	l := Values[K, V]{
 		ttl:     ttl,
 		timeout: timeout,
 		fn:      fn,
@@ -65,7 +83,7 @@ func New[K comparable, V any](size int, ttl, timeout time.Duration, fn Func[K, V
 //
 // A call which joins a load started before it, and rejects its value, loads once more, as the value may predate what
 // the call needs.
-func (l *Loader[K, V]) Get(ctx context.Context, key K, opts ...Option[V]) (V, error) {
+func (l *Values[K, V]) Get(ctx context.Context, key K, opts ...Option[V]) (V, error) {
 	o := newOptions(opts...)
 
 	if value, ok := l.cached(key, o.accept); ok {
@@ -89,7 +107,7 @@ func (l *Loader[K, V]) Get(ctx context.Context, key K, opts ...Option[V]) (V, er
 }
 
 // cached returns the key's cached value, when it hasn't expired and accept takes it.
-func (l *Loader[K, V]) cached(key K, accept AcceptFunc[V]) (V, bool) {
+func (l *Values[K, V]) cached(key K, accept AcceptFunc[V]) (V, bool) {
 	e, ok := l.cache.Get(key)
 
 	// Never loaded successfully, or evicted
@@ -111,13 +129,12 @@ func (l *Loader[K, V]) cached(key K, accept AcceptFunc[V]) (V, bool) {
 }
 
 // load joins the key's load in flight, or starts one, returning its value and whether this call started it.
-func (l *Loader[K, V]) load(ctx context.Context, key K) (V, bool, error) {
+func (l *Values[K, V]) load(ctx context.Context, key K) (V, bool, error) {
 	// Only the call which starts the load runs the function, and the result is sent after it returns, so reading this
 	// once the result is in doesn't race
 	var started bool
 
-	// The group takes string keys; the Go-syntax form keeps distinct keys distinct, as strings within it are quoted
-	ch := l.group.DoChan(fmt.Sprintf("%#v", key), func() (any, error) {
+	ch := l.group.DoChan(groupKey(key), func() (any, error) {
 		started = true
 		return l.run(context.WithoutCancel(ctx), key)
 	})
@@ -139,9 +156,13 @@ func (l *Loader[K, V]) load(ctx context.Context, key K) (V, bool, error) {
 
 // run loads the key's value, caching it on success. The group drops the key before waking the callers, so a caller
 // which loads again starts a new load.
-func (l *Loader[K, V]) run(ctx context.Context, key K) (V, error) {
+func (l *Values[K, V]) run(ctx context.Context, key K) (V, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
+
+	l.mu.Lock()
+	deletes := l.deletes
+	l.mu.Unlock()
 
 	at := time.Now()
 
@@ -150,7 +171,32 @@ func (l *Loader[K, V]) run(ctx context.Context, key K) (V, error) {
 		return *new(V), err
 	}
 
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	// Deleted while loading, so the value may predate the delete; the callers still get it, but it isn't cached
+	if l.deletes != deletes {
+		return value, nil
+	}
+
 	l.cache.Add(key, entry[V]{value: value, at: at})
 
 	return value, nil
+}
+
+// Delete drops the key's cached value and its load in flight, so the next call for the key loads it again. A load in
+// flight still returns its value to the calls waiting on it, but doesn't cache it.
+func (l *Values[K, V]) Delete(key K) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.deletes++
+	l.cache.Remove(key)
+	l.group.Forget(groupKey(key))
+}
+
+// groupKey returns the key for the group, which takes string keys; the Go-syntax form keeps distinct keys distinct, as
+// strings within it are quoted.
+func groupKey[K comparable](key K) string {
+	return fmt.Sprintf("%#v", key)
 }

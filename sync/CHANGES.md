@@ -1,5 +1,11 @@
 # Changes
 
+## v2.2.0
+
+- Rename `loader.Loader` to `loader.Values`, and `loader.New` to `loader.NewValues`; the old names are deprecated.
+- Add `Values.Delete`, which drops a key's cached value and its load in flight.
+- Add `loader.Value`, which caches a single value.
+
 ## v2.1.0
 
 - Add `batcher`, which groups the items of concurrent calls sharing a key into batches, running one batch per key at a

@@ -18,9 +18,9 @@ const (
 	timeout = 10 * time.Second
 )
 
-// newLoader returns a loader of the given size over fn.
-func newLoader[V any](t *testing.T, size int, fn Func[string, V]) *Loader[string, V] {
-	l, err := New(size, ttl, timeout, fn)
+// newValues returns a cache of the given size over fn.
+func newValues[V any](t *testing.T, size int, fn Func[string, V]) *Values[string, V] {
+	l, err := NewValues(size, ttl, timeout, fn)
 	require.NoError(t, err)
 
 	return l
@@ -52,14 +52,14 @@ func counter(release <-chan struct{}) (Func[string, int], *atomic.Int64) {
 func TestNewRejectsInvalidSize(t *testing.T) {
 	fn, _ := counter(nil)
 
-	_, err := New(0, ttl, timeout, fn)
+	_, err := NewValues(0, ttl, timeout, fn)
 	require.Error(t, err)
 }
 
-func TestLoaderCachesUntilExpiry(t *testing.T) {
+func TestValuesCachesUntilExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fn, loads := counter(nil)
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		for range 2 {
 			value, err := l.Get(context.Background(), "key")
@@ -76,10 +76,10 @@ func TestLoaderCachesUntilExpiry(t *testing.T) {
 	})
 }
 
-func TestLoaderLoadsAgainWhenRejected(t *testing.T) {
+func TestValuesLoadsAgainWhenRejected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fn, _ := counter(nil)
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		_, err := l.Get(context.Background(), "key")
 		require.NoError(t, err)
@@ -90,10 +90,10 @@ func TestLoaderLoadsAgainWhenRejected(t *testing.T) {
 	})
 }
 
-func TestLoaderTakesAnyValueWithNilAccept(t *testing.T) {
+func TestValuesTakesAnyValueWithNilAccept(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fn, loads := counter(nil)
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		for range 2 {
 			value, err := l.Get(context.Background(), "key", WithAccept[int](nil))
@@ -105,11 +105,11 @@ func TestLoaderTakesAnyValueWithNilAccept(t *testing.T) {
 	})
 }
 
-func TestLoaderSharesLoad(t *testing.T) {
+func TestValuesSharesLoad(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		fn, loads := counter(release)
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		values := make(chan int, 3)
 
@@ -132,14 +132,14 @@ func TestLoaderSharesLoad(t *testing.T) {
 	})
 }
 
-func TestLoaderDoesNotCacheFailure(t *testing.T) {
+func TestValuesDoesNotCacheFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var (
 			loads atomic.Int64
 			fail  = errors.New("fail")
 		)
 
-		l := newLoader(t, 10, func(context.Context, string) (int, error) {
+		l := newValues(t, 10, func(context.Context, string) (int, error) {
 			if loads.Add(1) == 1 {
 				return 0, fail
 			}
@@ -156,11 +156,11 @@ func TestLoaderDoesNotCacheFailure(t *testing.T) {
 	})
 }
 
-func TestLoaderCarriesOnLoadOnceStarterHasGone(t *testing.T) {
+func TestValuesCarriesOnLoadOnceStarterHasGone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		fn, loads := counter(release)
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		ctx, cancel := context.WithCancel(context.Background())
 
@@ -196,10 +196,10 @@ func TestLoaderCarriesOnLoadOnceStarterHasGone(t *testing.T) {
 	})
 }
 
-func TestLoaderBoundsLoad(t *testing.T) {
+func TestValuesBoundsLoad(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fn, _ := counter(make(chan struct{}))
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		start := time.Now()
 
@@ -209,11 +209,11 @@ func TestLoaderBoundsLoad(t *testing.T) {
 	})
 }
 
-func TestLoaderLoadsAgainForJoinerWhichRejects(t *testing.T) {
+func TestValuesLoadsAgainForJoinerWhichRejects(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		fn, loads := counter(release)
-		l := newLoader(t, 10, fn)
+		l := newValues(t, 10, fn)
 
 		// Neither the starter nor the joiner takes the first load, but only the joiner loads again, as the starter's
 		// load started after it did
@@ -243,11 +243,11 @@ func TestLoaderLoadsAgainForJoinerWhichRejects(t *testing.T) {
 	})
 }
 
-func TestLoaderEvictsLeastRecentlyUsed(t *testing.T) {
+func TestValuesEvictsLeastRecentlyUsed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var loads atomic.Int64
 
-		l := newLoader(t, 2, func(_ context.Context, key string) (string, error) {
+		l := newValues(t, 2, func(_ context.Context, key string) (string, error) {
 			loads.Add(1)
 			return key, nil
 		})
@@ -266,5 +266,65 @@ func TestLoaderEvictsLeastRecentlyUsed(t *testing.T) {
 		get("c")
 		require.ElementsMatch(t, []string{"a", "c"}, l.cache.Keys())
 		require.EqualValues(t, 3, loads.Load())
+	})
+}
+
+func TestValuesDeleteLoadsAgain(t *testing.T) {
+	fn, loads := counter(nil)
+	l := newValues(t, 10, fn)
+
+	value, err := l.Get(context.Background(), "key")
+	require.NoError(t, err)
+	require.Equal(t, 1, value)
+
+	l.Delete("key")
+
+	value, err = l.Get(context.Background(), "key")
+	require.NoError(t, err)
+	require.Equal(t, 2, value)
+	require.EqualValues(t, 2, loads.Load())
+}
+
+func TestValuesDeleteDropsLoadInFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var loads atomic.Int64
+
+		// The first load is slow, so it finishes after the one started by the call after the delete
+		fn := func(_ context.Context, _ string) (int, error) {
+			n := int(loads.Add(1))
+			if n == 1 {
+				time.Sleep(timeout / 2)
+			}
+
+			return n, nil
+		}
+
+		l := newValues(t, 10, fn)
+
+		var stale int
+
+		done := make(chan struct{})
+
+		go func() {
+			defer close(done)
+
+			stale, _ = l.Get(context.Background(), "key")
+		}()
+
+		synctest.Wait()
+		l.Delete("key")
+
+		value, err := l.Get(context.Background(), "key")
+		require.NoError(t, err)
+		require.Equal(t, 2, value)
+
+		// The load in flight at the delete still returns its value, but doesn't overwrite the newer one
+		<-done
+		require.Equal(t, 1, stale)
+
+		value, err = l.Get(context.Background(), "key")
+		require.NoError(t, err)
+		require.Equal(t, 2, value)
+		require.EqualValues(t, 2, loads.Load())
 	})
 }
