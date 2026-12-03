@@ -1,5 +1,9 @@
 # Changes
 
+## v9.1.1
+
+- Upgrade `github.com/go-jose/go-jose/v4` to v4.1.9.
+
 ## v9.1.0
 
 - Add `PreconditionData` to `CopyObject`, `UploadPartCopy` and `objutil.CopyObject`, to only copy an object matching
