@@ -8,7 +8,7 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.14.0
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1.5.0
 	github.com/aws/aws-sdk-go-v2/service/kms v1.55.7
-	github.com/couchbase/tools-common/cloud/v8 v8.6.1
+	github.com/couchbase/tools-common/cloud/v9 v9.1.1
 	github.com/couchbase/tools-common/types/v2 v2.2.3
 	github.com/hashicorp/vault/api v1.23.0
 	github.com/stretchr/testify v1.12.1
@@ -55,7 +55,7 @@ require (
 	github.com/couchbase/tools-common/testing v1.0.3 // indirect
 	github.com/couchbase/tools-common/utils/v3 v3.2.2 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect

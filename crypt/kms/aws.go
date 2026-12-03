@@ -8,8 +8,8 @@ import (
 	"gocloud.dev/secrets"
 	"gocloud.dev/secrets/awskms"
 
-	"github.com/couchbase/tools-common/cloud/v8/objstore/objcli/objaws"
-	"github.com/couchbase/tools-common/cloud/v8/objstore/objval"
+	"github.com/couchbase/tools-common/cloud/v9/objstore/objcli/objaws"
+	"github.com/couchbase/tools-common/cloud/v9/objstore/objval"
 )
 
 // getAWSKeeper creates a custom aws session and uses it to dial aws KMS.

@@ -1,5 +1,10 @@
 # Changes
 
+## v1.2.3
+
+- Upgrade `github.com/go-jose/go-jose/v4` to v4.1.9.
+- Upgrade `github.com/couchbase/tools-common/cloud` to v9.1.1.
+
 ## v1.2.2
 
 - Fix KM Azure client secret authentication error message
