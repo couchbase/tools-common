@@ -1119,7 +1119,9 @@ func TestClientUploadPartCopy(t *testing.T) {
 	dstContainerAPI.EXPECT().NewBlockBlobClient("dstKey").Return(dstBlockBlobAPI)
 	srcContainerAPI.EXPECT().NewBlobClient("srcKey").Return(srcBlobAPI)
 
-	srcBlobAPI.EXPECT().GetSASURL(gomock.Any(), gomock.Any(), gomock.Any()).Return("", errors.New(sasErrString))
+	srcBlobAPI.EXPECT().
+		GetSASURL(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return("", bloberror.MissingSharedKeyCredential)
 	srcBlockBlobAPI.EXPECT().URL().Return("example.com")
 
 	client := Client{serviceAPI: sAPI, timeProvider: timeprovider.CurrentTimeProvider{}}
@@ -1151,6 +1153,32 @@ func TestClientUploadPartCopy(t *testing.T) {
 
 	_, err = base64.StdEncoding.DecodeString(part.ID)
 	require.NoError(t, err)
+}
+
+func TestClientUploadPartCopyGetSASURLError(t *testing.T) {
+	var (
+		ctrl            = gomock.NewController(t)
+		sAPI            = NewMockserviceAPI(ctrl)
+		srcContainerAPI = NewMockcontainerAPI(ctrl)
+		srcBlobAPI      = NewMockblobAPI(ctrl)
+		sasErr          = errors.New("some other error")
+	)
+
+	sAPI.EXPECT().NewContainerClient("srcContainer").Return(srcContainerAPI)
+	srcContainerAPI.EXPECT().NewBlobClient("srcKey").Return(srcBlobAPI)
+	srcBlobAPI.EXPECT().GetSASURL(gomock.Any(), gomock.Any(), gomock.Any()).Return("", sasErr)
+
+	client := Client{serviceAPI: sAPI, timeProvider: timeprovider.CurrentTimeProvider{}}
+
+	_, err := client.UploadPartCopy(context.Background(), objcli.UploadPartCopyOptions{
+		DestinationBucket: "dstContainer",
+		UploadID:          objcli.NoUploadID,
+		DestinationKey:    "dstKey",
+		SourceBucket:      "srcContainer",
+		SourceKey:         "srcKey",
+		Number:            42,
+	})
+	require.ErrorIs(t, err, sasErr)
 }
 
 func TestClientUploadPartCopyWithInvalidByteRange(t *testing.T) {

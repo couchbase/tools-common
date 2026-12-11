@@ -1,5 +1,9 @@
 # Changes
 
+## v9.1.2
+
+- Fix Azure copies (e.g. `AppendToObject`) failing when using atoken credential (e.g. a managed identity).
+
 ## v9.1.1
 
 - Upgrade `github.com/go-jose/go-jose/v4` to v4.1.9.

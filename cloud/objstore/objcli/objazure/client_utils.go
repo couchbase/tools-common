@@ -139,7 +139,7 @@ func GetServiceClientWithClientSecret(
 		return nil, fmt.Errorf("failed to create client secret credential: %w", err)
 	}
 
-	client, err := service.NewClient(serviceURL, cred, options.ClientOptions)
+	client, err := service.NewClient(serviceURL, cred, withCopySourceAuthPolicy(options.ClientOptions))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create azure service client: %w", err)
 	}
@@ -165,7 +165,7 @@ func getServiceClientWithTokenCredential(
 		return nil, err
 	}
 
-	client, err := service.NewClient(serviceURL, credential, options)
+	client, err := service.NewClient(serviceURL, credential, withCopySourceAuthPolicy(options))
 	if err != nil {
 		return nil, err // Purposefully not wrapped
 	}

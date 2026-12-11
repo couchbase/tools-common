@@ -25,19 +25,12 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blockblob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/sas"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
 )
-
-// sasErrString is the error message returned when GetSASURL fails because the client was not authenticated with a
-// shared key. See
-// https://github.com/Azure/azure-sdk-for-go/blob/2f352faf4f49cd23c53ffcce0aea62da3cdfa03d/sdk/storage/azblob/blob/client.go#L246
-// and MB-55302.
-//
-//nolint:lll
-const sasErrString = "credential is not a SharedKeyCredential. SAS can only be signed with a SharedKeyCredential"
 
 // NOTE: As apposed to AWS/GCP, Azure use the container/blob naming convention, however, for consistency the Azure
 // client implementation continues to use the bucket/key names.
@@ -872,10 +865,9 @@ func (c *Client) getSASURL(bucket, src string) (string, error) {
 		return url, nil
 	}
 
-	// We only need a SAS token when the service client is using a shared key. Unfortunately this version of the SDK does
-	// not provide a method of finding this out directly. The call to GetSASURL will check it is the case however, but it
-	// does not export the error returned. We therefore must resort to a string comparison on the error. See MB-55302.
-	if err.Error() == sasErrString {
+	// Token credentials can't sign a SAS, so we use the plain URL; 'copySourceAuthPolicy' should provide the necessary
+	// authentication.
+	if errors.Is(err, bloberror.MissingSharedKeyCredential) {
 		return c.getBlobBlockClient(bucket, src).URL(), nil
 	}
 
