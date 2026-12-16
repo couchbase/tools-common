@@ -140,7 +140,7 @@ func TestMPUploaderUploadLock(t *testing.T) {
 
 	require.Len(t, uploader.opts.Parts, 1)
 	require.Len(t, client.Buckets, 1)
-	require.Len(t, client.Buckets["bucket"], 4)
+	require.Len(t, client.Buckets["bucket"], 2)
 	require.Contains(t, client.Buckets["bucket"], objval.TestObjectIdentifier{Key: "key"})
 	require.Equal(t, []byte("body"), client.Buckets["bucket"][objval.TestObjectIdentifier{Key: "key"}].Body)
 	require.Equal(
@@ -153,6 +153,33 @@ func TestMPUploaderUploadLock(t *testing.T) {
 		options.Lock.Expiration,
 		*client.Buckets["bucket"][objval.TestObjectIdentifier{Key: "key"}].LockExpiration,
 	)
+}
+
+func TestMPUploaderUploadLockPartsNotLocked(t *testing.T) {
+	client := objcli.NewTestClient(t, objval.ProviderGCP)
+
+	uploader, err := NewMPUploader(MPUploaderOptions{
+		Client: client,
+		Bucket: "bucket",
+		Key:    "key",
+		Lock:   objcli.NewComplianceLock(time.Now().AddDate(0, 0, 3)),
+	})
+	require.NoError(t, err)
+
+	defer uploader.Abort() //nolint:errcheck
+
+	require.NoError(t, uploader.Upload(strings.NewReader("body")))
+	require.NoError(t, uploader.Upload(strings.NewReader("body")))
+	require.NoError(t, uploader.Stop())
+
+	require.Len(t, uploader.opts.Parts, 2)
+	require.NotEmpty(t, client.Buckets["bucket"])
+
+	for id, object := range client.Buckets["bucket"] {
+		require.Contains(t, id.Key, "-mpu-")
+		require.Equal(t, objval.LockTypeUndefined, object.LockType)
+		require.Nil(t, object.LockExpiration)
+	}
 }
 
 func TestMPUploaderUploadTwoTimes(t *testing.T) {

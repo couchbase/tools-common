@@ -3,6 +3,7 @@
 ## v9.1.3
 
 - Do not lock intermediate objects for GCP multipart uploads even when a lock period is set for the final object.
+- Do not lock the parts of multipart uploads in `MPUploader`
 
 ## v9.1.2
 

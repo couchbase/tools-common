@@ -195,7 +195,6 @@ func (m *MPUploader) upload(ctx context.Context, number int, metadata any, body 
 		Number:       number,
 		Body:         body,
 		Precondition: m.opts.Precondition,
-		Lock:         m.opts.Lock,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to upload part: %w", err)

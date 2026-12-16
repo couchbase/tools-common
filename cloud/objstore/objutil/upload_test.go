@@ -189,7 +189,7 @@ func TestUploadObjectGreaterThanThresholdLock(t *testing.T) {
 	require.True(t, time.Now().After(*attrs.LastModified))
 
 	require.Len(t, client.Buckets, 1)
-	require.Len(t, client.Buckets["bucket"], 10)
+	require.Len(t, client.Buckets["bucket"], 2)
 	require.Contains(t, client.Buckets["bucket"], objval.TestObjectIdentifier{Key: "key"})
 	require.Equal(
 		t,

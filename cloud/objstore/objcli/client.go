@@ -232,8 +232,8 @@ type UploadPartOptions struct {
 	// fail. This is available only for GCP.
 	Precondition OperationPrecondition
 
-	// Lock is the object lock which determines the period during which the object will be immutable. If set to nil the
-	// object will be mutable.
+	// Lock is the object lock which determines the period during which the object part will be immutable. If set to
+	// nil the part will be mutable. This is available only for GCP.
 	//
 	// NOTE: Verify that versioning/locking is enabled using `GetBucketLockingStatus` before setting a lock.
 	Lock *ObjectLock
