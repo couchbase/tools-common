@@ -1,5 +1,9 @@
 # Changes
 
+## v9.1.3
+
+- Do not lock intermediate objects for GCP multipart uploads even when a lock period is set for the final object.
+
 ## v9.1.2
 
 - Fix Azure copies (e.g. `AppendToObject`) failing when using atoken credential (e.g. a managed identity).

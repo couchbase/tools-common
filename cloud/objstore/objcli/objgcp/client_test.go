@@ -2543,6 +2543,9 @@ func TestClientCompleteMultipartUploadLocked(t *testing.T) {
 	mbAPI.AssertExpectations(t)
 	moAPI.AssertExpectations(t)
 	mcAPI.AssertExpectations(t)
+
+	mcAPI.AssertNumberOfCalls(t, "Run", 4)
+	mcAPI.AssertNumberOfCalls(t, "SetLock", 1)
 }
 
 func TestClientAbortMultipartUpload(t *testing.T) {

@@ -775,7 +775,6 @@ func (c *Client) complete(ctx context.Context, opts *composeOptions) (*objval.Ob
 		key:          intermediateKey,
 		parts:        opts.parts[:MaxComposable],
 		precondition: opts.precondition,
-		lock:         opts.lock,
 	}
 
 	intermediateAttrs, err := c.compose(ctx, intermediateOpts)
